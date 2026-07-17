@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chuckbox Log</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/shared/style.css" />
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-brand">
+        <span class="fleur">⚜</span>
+        <div>
+          <h1 id="troopTitle">Troop Equipment Log</h1>
+          <p class="troop-sub" id="troopSub">TROOP</p>
+        </div>
+      </div>
+      <div class="header-buttons">
+        <button id="adminBtn" class="btn-admin">Check Items</button>
+      </div>
+    </div>
+    <nav class="site-tabs">
+      <a href="#" class="site-tab" data-page="equipment">Equipment</a>
+      <a href="#" class="site-tab active" data-page="chuckboxes">Chuckbox</a>
+      <a href="#" class="site-tab" data-page="admin">Admin</a>
+    </nav>
+  </header>
+
+  <nav id="adminNav" class="admin-nav hidden">
+    <div class="admin-nav-inner">
+      <div class="admin-label-and-buttons">
+        <span class="admin-label">⚙ Check-In Mode — items start "Needs Check"</span>
+        <div class="admin-toolbar">
+          <button id="saveBtn" class="btn-primary" disabled>Submit Check-In</button>
+          <button id="cancelDraftBtn" class="btn-secondary">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="chuckbox-toolbar">
+    <div class="chuckbox-select-group">
+      <label for="patrolSelect">Select Chuckbox</label>
+      <select id="patrolSelect"></select>
+    </div>
+    <span id="lastUpdated" class="last-updated">Last updated: —</span>
+  </div>
+
+  <div id="patrolLoggerUI" class="patrol-logger hidden">
+  <h3>Outing & Patrol Leader <span style="color:var(--warn-red)">*</span></h3>
+  <div class="patrol-logger-form">
+    <div class="form-group">
+      <label for="patrolLeaderInput">Patrol Leader Name</label>
+      <input type="text" id="patrolLeaderInput" placeholder="Enter patrol leader name" />
+    </div>
+    <div class="form-group">
+      <label for="outingTypeSelect">Outing Type</label>
+      <select id="outingTypeSelect">
+        <option value="">— Select —</option>
+        <option value="new">New Outing</option>
+        <option value="existing">Existing Outing</option>
+        <option value="checkin">Chuck Box Check-In</option>
+      </select>
+    </div>
+    <div class="form-group hidden" id="existingOutingGroup">
+      <label for="outingSelect">Select Outing</label>
+      <select id="outingSelect"></select>
+    </div>
+    <div class="form-group hidden" id="newOutingGroup">
+      <label for="newOutingInput">Outing Name</label>
+      <input type="text" id="newOutingInput" placeholder="e.g. Fall Campout 2025" />
+    </div>
+    <div class="form-group hidden" id="checkinDateGroup">
+      <label for="checkinDateInput">Date</label>
+      <input type="date" id="checkinDateInput" />
+    </div>
+  </div>
+  <p id="outingValidationMsg" class="form-msg" style="color:var(--warn-red);"></p>
+</div>
+
+  <div id="commentBox" class="comment-box hidden">
+    <div class="comment-box-inner">
+      <span class="comment-icon">📌</span>
+      <span id="commentText"></span>
+    </div>
+  </div>
+
+  <div id="commentEditor" class="comment-editor hidden">
+    <label class="comment-editor-label" for="commentInput">Note for this chuckbox (visible to everyone, saved on submit)</label>
+    <textarea id="commentInput" placeholder="e.g. Missing tongs — replacement ordered, arrives Friday."></textarea>
+  </div>
+
+  <div class="chuckbox-layout">
+    <section>
+      <h2 class="section-label">Box Contents</h2>
+      <div id="itemGridContainer"></div>
+    </section>
+
+    <section>
+      <h2 class="section-label">Patrol Leader Log</h2>
+      <div class="patrol-log">
+        <table>
+          <thead>
+            <tr>
+              <th>Outing</th>
+              <th>Patrol Leader</th>
+              <th id="plActionHead" class="hidden"></th>
+            </tr>
+          </thead>
+          <tbody id="patrolLogBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div id="itemTooltip" class="item-tooltip"></div>
+
+  <!-- Basic password modal -->
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div class="modal">
+      <div class="modal-icon">⚜</div>
+      <h2>Check-In Access</h2>
+      <p>Enter the troop code to check in this chuckbox.</p>
+      <input type="password" id="codeInput" placeholder="Code" />
+      <p id="codeError" class="code-error hidden">Incorrect code. Try again.</p>
+      <div class="modal-btns">
+        <button id="cancelModal" class="btn-secondary">Cancel</button>
+        <button id="confirmModal" class="btn-primary">Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Submit blocked modal -->
+  <div id="incompleteOverlay" class="modal-overlay hidden">
+    <div class="modal">
+      <div class="modal-icon">⚠</div>
+      <h2>Not All Items Checked</h2>
+      <p id="incompleteText">Some items still need a status before you can submit.</p>
+      <div class="modal-btns">
+        <button id="closeIncomplete" class="btn-primary">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/chuckboxes/chuckbox.js"></script>
+</body>
+</html>

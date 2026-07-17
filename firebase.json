@@ -1,0 +1,39 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "hosting": {
+    "public": "public",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "rewrites": [
+      {
+        "source": "/[0-9]*/admin",
+        "destination": "/admin/index.html"
+      },
+      {
+        "source": "/[0-9]*/admin/**",
+        "destination": "/admin/index.html"
+      },
+      {
+        "source": "/[0-9]*/chuckboxes",
+        "destination": "/chuckboxes/index.html"
+      },
+      {
+        "source": "/[0-9]*/chuckboxes/**",
+        "destination": "/chuckboxes/index.html"
+      },
+      {
+        "source": "/[0-9]*",
+        "destination": "/troop.html"
+      },
+      {
+        "source": "/[0-9]*/",
+        "destination": "/troop.html"
+      },
+      {
+        "source": "/**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}

@@ -1,0 +1,76 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /troops/{troopId} {
+
+      // Public can read troop settings (header color, name, equipment types,
+      // late/missing thresholds — passwords live here too, see note below).
+      allow read: if true;
+
+      // NOTE ON PASSWORDS: since there are no Cloud Functions on the Spark
+      // plan, passwords are stored in this doc as plain fields. They are
+      // technically readable via direct Firestore queries (not exposed in
+      // the site UI, but reachable with the public API key by anyone who
+      // looks). This matches your stated risk tolerance — you are the only
+      // person with direct DB access, and nothing critical is gated by
+      // these passwords. If that changes, the fix is to hash these and
+      // move verification to Cloud Functions on the Blaze plan.
+
+      // Admin writes must include `authPassword` matching the CURRENT
+      // admin password (not the new one, if this write is changing it).
+      allow update: if request.resource.data.authPassword == resource.data.adminPassword
+                    && onlySettingsFieldsChanged();
+
+      function onlySettingsFieldsChanged() {
+        let allowedKeys = ['name','headerColor','basicPassword','adminPassword',
+                            'lateDays','missingDaysOffset','equipmentTypes',
+                            'emailSettings','authPassword'];
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowedKeys);
+      }
+
+      allow create, delete: if false; // troop creation/deletion is manual, by you, in console
+
+      match /patrols/{patrolId} {
+        allow read: if true;
+        allow write: if request.resource.data.authPassword
+                        == get(/databases/$(database)/documents/troops/$(troopId)).data.adminPassword;
+      }
+
+      match /categories/{categoryId} {
+        allow read: if true;
+        allow write: if request.resource.data.authPassword
+                        == get(/databases/$(database)/documents/troops/$(troopId)).data.adminPassword;
+        allow delete: if resource.id != "other"; // "Other" can never be removed
+      }
+
+      match /chuckboxItems/{itemId} {
+        allow read: if true;
+        allow create, update: if request.resource.data.authPassword
+                        == get(/databases/$(database)/documents/troops/$(troopId)).data.adminPassword;
+        allow delete: if true; // deletes carry no body to check a password against
+      }
+
+      match /chuckboxStatus/{patrolId} {
+        allow read: if true;
+        allow write: if request.resource.data.authPassword
+                        == get(/databases/$(database)/documents/troops/$(troopId)).data.basicPassword;
+      }
+
+      match /outings/{outingId} {
+        allow read: if true;
+        allow create, update: if request.resource.data.authPassword
+                        == get(/databases/$(database)/documents/troops/$(troopId)).data.basicPassword;
+        allow delete: if true;
+      }
+
+      match /equipment/{equipId} {
+        allow read: if true;
+        allow create: if request.resource.data.authPassword
+                        == get(/databases/$(database)/documents/troops/$(troopId)).data.basicPassword;
+        allow delete: if true;
+        allow update: if false;
+      }
+    }
+  }
+}

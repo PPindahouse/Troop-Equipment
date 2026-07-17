@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin — Troop Equipment Log</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/shared/style.css" />
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-brand">
+        <span class="fleur">⚜</span>
+        <div>
+          <h1 id="troopTitle">Troop Equipment Log</h1>
+          <p class="troop-sub" id="troopSub">TROOP</p>
+        </div>
+      </div>
+    </div>
+    <nav class="site-tabs">
+      <a href="#" class="site-tab" data-page="equipment">Equipment</a>
+      <a href="#" class="site-tab" data-page="chuckboxes">Chuckbox</a>
+      <a href="#" class="site-tab active" data-page="admin">Admin</a>
+    </nav>
+  </header>
+
+  <!-- LOCKED STATE -->
+  <div id="lockedScreen" class="admin-locked">
+    <div class="modal" style="margin: 60px auto;">
+      <div class="modal-icon">🔐</div>
+      <h2>Admin Login</h2>
+      <p>Enter the admin password to manage this troop's settings.</p>
+      <input type="password" id="adminCodeInput" placeholder="Admin password" />
+      <p id="adminCodeError" class="code-error hidden">Incorrect admin password.</p>
+      <div class="modal-btns">
+        <button id="adminUnlockBtn" class="btn-primary" style="width:100%;">Unlock Admin Panel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN PANEL -->
+  <div id="adminScreen" class="admin-layout hidden">
+    <nav class="admin-sidebar">
+      <button class="sidebar-tab active" data-tab="general">General</button>
+      <button class="sidebar-tab" data-tab="equipment">Equipment</button>
+      <button class="sidebar-tab" data-tab="chuckbox">Chuckbox</button>
+      <button class="sidebar-tab" data-tab="email">Email</button>
+    </nav>
+
+    <div class="admin-content">
+
+      <!-- GENERAL -->
+      <section id="tab-general" class="admin-tab-panel">
+        <h2>General Settings</h2>
+
+        <div class="settings-block">
+          <label class="settings-label">Header Color</label>
+          <div class="color-row">
+            <input type="color" id="headerColorInput" value="#2D5016" />
+            <span id="headerColorHex">#2D5016</span>
+          </div>
+          <button id="saveColorBtn" class="btn-primary btn-small">Save Color</button>
+        </div>
+
+        <div class="settings-block">
+          <label class="settings-label">Basic Code (Check In / Check Out access)</label>
+          <input type="text" id="newBasicPassword" placeholder="New basic code" />
+          <button id="saveBasicPwBtn" class="btn-primary btn-small">Update Basic Code</button>
+        </div>
+
+        <div class="settings-block">
+          <label class="settings-label">Admin Password</label>
+          <input type="text" id="newAdminPassword" placeholder="New admin password" />
+          <button id="saveAdminPwBtn" class="btn-primary btn-small">Update Admin Password</button>
+        </div>
+
+        <p id="generalMsg" class="form-msg"></p>
+      </section>
+
+      <!-- EQUIPMENT -->
+      <section id="tab-equipment" class="admin-tab-panel hidden">
+        <h2>Equipment Settings</h2>
+
+        <div class="settings-block">
+          <label class="settings-label">Equipment Types</label>
+          <div id="equipTypeList" class="chip-list"></div>
+          <div class="inline-add-row">
+            <input type="text" id="newEquipType" placeholder="New type name" />
+            <button id="addEquipTypeBtn" class="btn-primary btn-small">Add</button>
+          </div>
+          <p class="checkin-hint">"Other" is always included and can't be removed.</p>
+        </div>
+
+        <div class="settings-block">
+          <label class="settings-label">Mark equipment "Late" after</label>
+          <select id="lateDaysSelect"></select>
+        </div>
+
+        <div class="settings-block">
+          <label class="settings-label">Mark equipment "Missing" after</label>
+          <select id="missingDaysSelect"></select>
+        </div>
+
+        <button id="saveEquipSettingsBtn" class="btn-primary">Save Equipment Settings</button>
+        <p id="equipMsg" class="form-msg"></p>
+      </section>
+
+      <!-- CHUCKBOX -->
+      <section id="tab-chuckbox" class="admin-tab-panel hidden">
+        <h2>Chuckbox Settings</h2>
+
+        <div class="settings-block">
+          <label class="settings-label">Patrols / Chuckboxes</label>
+          <div id="patrolList" class="editable-list"></div>
+          <div class="inline-add-row">
+            <input type="text" id="newPatrolName" placeholder="Patrol name (emoji ok 🐍)" />
+            <button id="addPatrolBtn" class="btn-primary btn-small">Add Patrol</button>
+          </div>
+        </div>
+
+        <div class="settings-block">
+          <label class="settings-label">Item Categories <span class="hint-inline">(drag to reorder)</span></label>
+          <div id="categoryList" class="editable-list"></div>
+          <div class="inline-add-row">
+            <input type="text" id="newCategoryName" placeholder="Category name" />
+            <button id="addCategoryBtn" class="btn-primary btn-small">Add Category</button>
+          </div>
+        </div>
+
+        <div class="settings-block">
+          <div class="settings-label-row">
+            <label class="settings-label">Items <span id="itemCountLabel" class="hint-inline">(0 / 150)</span></label>
+            <button id="newItemBtn" class="btn-primary btn-small">+ New Item</button>
+          </div>
+          <div id="itemAdminList" class="item-admin-grid"></div>
+        </div>
+
+        <p id="chuckboxMsg" class="form-msg"></p>
+      </section>
+
+      <!-- EMAIL -->
+      <section id="tab-email" class="admin-tab-panel hidden">
+        <h2>Email Settings</h2>
+        <p class="checkin-hint" style="margin-bottom:18px;">
+          Emailing currently does not work and is a work in progress. However, emails can be added and 
+          settings can be adjusted, and that will be saved.
+        </p>
+
+        <div class="settings-block">
+          <label class="checkbox-row">
+            <input type="checkbox" id="checkinEmailEnabled" />
+            Enable check-in summary email
+          </label>
+          <button id="sendCheckinEmailBtn" class="btn-secondary btn-small">Send Now (Manual)</button>
+        </div>
+
+        <div class="settings-block">
+          <label class="checkbox-row">
+            <input type="checkbox" id="weeklyEmailEnabled" />
+            Enable weekly overdue equipment email
+          </label>
+          <label class="settings-label" style="margin-top:10px;">Preferred day (for future automation)</label>
+          <select id="weeklyDaySelect">
+            <option>Sunday</option><option>Monday</option><option>Tuesday</option>
+            <option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option>
+          </select>
+          <button id="sendWeeklyEmailBtn" class="btn-secondary btn-small">Send Now (Manual)</button>
+        </div>
+
+        <div class="settings-block">
+          <label class="settings-label">Recipient List</label>
+          <div id="recipientList" class="chip-list"></div>
+          <div class="inline-add-row">
+            <input type="email" id="newRecipientEmail" placeholder="email@example.com" />
+            <button id="addRecipientBtn" class="btn-primary btn-small">Add</button>
+          </div>
+        </div>
+
+        <button id="saveEmailSettingsBtn" class="btn-primary">Save Email Settings</button>
+        <p id="emailMsg" class="form-msg"></p>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- ITEM EDITOR MODAL -->
+  <div id="itemEditorOverlay" class="modal-overlay hidden">
+    <div class="modal item-editor-modal">
+      <h2 id="itemEditorTitle">New Item</h2>
+
+      <div class="item-emoji-picker" id="itemEmojiBtn">
+        <span id="itemEmojiDisplay">🍳</span>
+      </div>
+      <input type="text" id="itemEmojiInput" class="emoji-text-input" maxlength="4" placeholder="emoji" />
+
+      <div class="item-name-row">
+        <input type="text" id="itemNameInput" placeholder="Item name" />
+        <span class="x-sign">×</span>
+        <select id="itemQtyInput">
+          <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+          <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+          <option value="7">7</option><option value="8">8</option><option value="9">9</option>
+          <option value="10">10</option>
+        </select>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="itemConsumableInput" />
+        Consumable
+      </label>
+
+      <div class="form-group" style="text-align:left; margin-top:10px;">
+        <label class="settings-label">Category</label>
+        <select id="itemCategoryInput"></select>
+      </div>
+
+      <div class="form-group" style="text-align:left; margin-top:10px;">
+        <label class="settings-label">Patrol-Exclusive <span class="hint-inline">(optional — overrides category)</span></label>
+        <div id="itemPatrolCheckboxes" class="chip-list"></div>
+      </div>
+
+      <p id="itemEditorMsg" class="form-msg"></p>
+
+      <div class="modal-btns" style="margin-top:18px;">
+        <button id="deleteItemBtn" class="btn-secondary hidden" style="color:#C0392B;border-color:#C0392B;">Delete</button>
+        <button id="cancelItemEditor" class="btn-secondary">Cancel</button>
+        <button id="saveItemBtn" class="btn-primary">Save Item</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/admin/admin.js"></script>
+</body>
+</html>
