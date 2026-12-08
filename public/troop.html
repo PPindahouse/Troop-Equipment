@@ -7,6 +7,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/shared/style.css" />
+  <style>
+    #equipBody tr[data-id] { cursor: pointer; }
+    .group-row td { font-family: 'Oswald', sans-serif; background: var(--khaki); }
+    #confirmOverlay input[type="checkbox"] { width: auto; margin: 0; }
+    #historyList { text-align: left; max-height: 50vh; overflow-y: auto; }
+    #historyList article { border-top: 1px solid var(--rule); padding: 10px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
 </head>
 <body>
 
@@ -117,10 +124,24 @@
       <div class="modal-icon">✓</div>
       <h2>Confirm Check In</h2>
       <p id="confirmText">Are you sure you want to check in this item?</p>
+      <textarea id="checkinNote" rows="3" maxlength="500" aria-label="Notes" placeholder="Any issues or comments? (optional)"></textarea>
+      <label class="checkbox-row"><input type="checkbox" id="needsCheck" /> Needs repair/replacement</label>
+      <select id="needsType" class="hidden" aria-label="What it needs">
+        <option value="repair">Needs repair</option>
+        <option value="replacement">Needs replacement</option>
+      </select>
       <div class="modal-btns">
         <button id="cancelCheckin" class="btn-secondary">Cancel</button>
         <button id="confirmCheckin" class="btn-primary">Yes, Check In</button>
       </div>
+    </div>
+  </div>
+
+  <div id="historyOverlay" class="modal-overlay hidden">
+    <div class="modal">
+      <h2 id="historyTitle">History</h2>
+      <div id="historyList"></div>
+      <div class="modal-btns"><button id="closeHistory" class="btn-secondary">Close</button></div>
     </div>
   </div>
 

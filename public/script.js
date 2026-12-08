@@ -1,5 +1,5 @@
 import {
-  collection, addDoc, deleteDoc, doc, onSnapshot, query, orderBy
+  collection, doc, onSnapshot, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   db, TROOP_ID, troopRef, onTroopData, checkBasicPassword,
@@ -111,149 +111,215 @@ searchInput.addEventListener("input", () => {
   renderTable();
 });
 
+// ── STORAGE ───────────────────────────────────────────────────────────────
+// New format: one document per piece of equipment, kept after check-in.
+// { v:2, name, type, current:{person,dateOut}|null, needs, history:[] }
+const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+const keyFor = name => "gear_" + encodeURIComponent(name.trim().toLowerCase().replace(/\s+/g, " "));
+const gearDoc = id => doc(db, "troops", TROOP_ID, "equipment", id);
+const recent = history => (history || []).filter(e => Date.now() - new Date(e.dateIn) < YEAR_MS);
+
+function normalize(id, d) {
+  if (d.v === 2) return { ...d, id };
+  return { id, name: d.name, type: d.type, needs: null, history: [], legacy: true,
+           current: { person: d.person, dateOut: d.dateOut } };
+}
+
+// Every write goes through here: converts an old-format doc (legacyId) and
+// deletes history entries older than a year.
+async function saveGear(name, legacyId, change) {
+  await runTransaction(db, async tx => {
+    const ref = gearDoc(keyFor(name));
+    const snap = await tx.get(ref);
+    const old = legacyId ? await tx.get(gearDoc(legacyId)) : null;
+    if (old && !old.exists()) throw new Error("This item was already updated. Try again.");
+    const o = old ? old.data() : null;
+    const rec = snap.exists() ? snap.data()
+      : { v: 2, name, type: o?.type || "", current: null, needs: null, history: [] };
+    change(rec, o);
+    rec.history = recent(rec.history);
+    tx.set(ref, { ...rec, authPassword: _sessionCode });
+    if (old) tx.delete(gearDoc(legacyId));
+  });
+}
+
 // ── CHECKOUT ──────────────────────────────────────────────────────────────
+function showMsg(text, ok) {
+  checkoutMsg.style.color = ok ? "#4A7A28" : "#C0392B";
+  checkoutMsg.textContent = text;
+}
+
 checkoutBtn.addEventListener("click", async () => {
   const name = equipNameEl.value.trim();
   const type = equipTypeEl.value;
   const person = personNameEl.value.trim();
+  if (!name || !type || !person) return showMsg("Please fill in all fields.");
+  if (allItems.filter(it => it.current).length >= 100)
+    return showMsg("Checkout limit reached. Check in existing equipment before adding more.");
 
-  if (!name || !type || !person) {
-    checkoutMsg.style.color = "#C0392B";
-    checkoutMsg.textContent = "Please fill in all fields.";
-    return;
-  }
+  const matches = allItems.filter(it => keyFor(it.name) === keyFor(name));
+  const out = matches.find(it => it.current);
+  const flagged = matches.find(it => it.needs);
+  if (!out && flagged && !confirm(`"${name}" is marked as needing ${flagged.needs}. Check it out anyway?`)) return;
 
   checkoutBtn.disabled = true;
   checkoutBtn.textContent = "Saving…";
-
   try {
-    if (allItems.length >= 100) { // change 50 to whatever your limit is
-      checkoutMsg.style.color = "#C0392B";
-      checkoutMsg.textContent = "Checkout limit reached. Check in existing equipment before adding more.";
-      checkoutBtn.disabled = false;
-      checkoutBtn.textContent = "Record Checkout";
-      return;
+    if (out) {
+      if (out.legacy) await saveGear(out.name, out.id, (r, o) => {
+        if (!r.current) r.current = { person: o.person, dateOut: o.dateOut };
+        else throw new Error("Duplicate old entry. Check it in first.");
+      });
+      showMsg(`"${name}" is already checked out by ${out.current.person}. Check it in first.`);
+    } else {
+      await saveGear(name, null, r => {
+        if (r.current) throw new Error("Someone else just checked this out.");
+        Object.assign(r, { name, type, current: { person, dateOut: new Date().toISOString() } });
+      });
+      equipNameEl.value = equipTypeEl.value = personNameEl.value = "";
+      showMsg(`✓ "${name}" checked out successfully.`, true);
     }
-    await addDoc(collection(db, "troops", TROOP_ID, "equipment"), {
-      name, type, person,
-      dateOut: new Date().toISOString(),
-      authPassword: codeInputValueOrSession()
-    });
-    equipNameEl.value = "";
-    equipTypeEl.value = "";
-    personNameEl.value = "";
-    checkoutMsg.style.color = "#4A7A28";
-    checkoutMsg.textContent = `✓ "${name}" checked out successfully.`;
-    setTimeout(() => { checkoutMsg.textContent = ""; }, 4000);
   } catch (err) {
-    checkoutMsg.style.color = "#C0392B";
-    checkoutMsg.textContent = "Error saving. See console.";
+    showMsg("Error saving. See console.");
     console.error(err);
   }
-
   checkoutBtn.disabled = false;
   checkoutBtn.textContent = "Record Checkout";
 });
 
-// Since the password modal clears its input after unlocking, we keep the
-// last-verified code in memory for the session so writes can include it
-// (Firestore rules check this value against the troop doc on every write).
 let _sessionCode = "";
 codeInput.addEventListener("input", () => { _sessionCode = codeInput.value; });
-function codeInputValueOrSession() { return _sessionCode; }
 
-// ── CHECK-IN CONFIRM ──────────────────────────────────────────────────────
+// ── CHECK-IN ──────────────────────────────────────────────────────────────
+const noteEl = document.getElementById("checkinNote");
+const needsCheck = document.getElementById("needsCheck");
+const needsType = document.getElementById("needsType");
+needsCheck.addEventListener("change", () => needsType.classList.toggle("hidden", !needsCheck.checked));
+
+function triggerCheckin(item) {
+  pendingCheckin = item;
+  confirmText.textContent = `Check in "${item.name}"?`;
+  noteEl.value = "";
+  needsCheck.checked = false;
+  needsType.value = "repair";
+  needsType.classList.add("hidden");
+  confirmOverlay.classList.remove("hidden");
+}
 cancelCheckin.addEventListener("click", () => {
   confirmOverlay.classList.add("hidden");
   pendingCheckin = null;
 });
 confirmCheckinBtn.addEventListener("click", async () => {
-  if (!pendingCheckin) return;
+  const item = pendingCheckin;
+  if (!item) return;
+  pendingCheckin = null;
   confirmOverlay.classList.add("hidden");
+  const note = noteEl.value.trim();
+  const flag = needsCheck.checked ? needsType.value : null;
   try {
-    await deleteDoc(doc(db, "troops", TROOP_ID, "equipment", pendingCheckin.id));
+    await saveGear(item.name, item.legacy ? item.id : null, (r, o) => {
+      const was = o ? { person: o.person, dateOut: o.dateOut } : r.current;
+      if (!was) throw new Error("Already checked in.");
+      r.history.push({ ...was, dateIn: new Date().toISOString(), note, flag });
+      if (!o) r.current = null;
+      if (flag) r.needs = flag;
+    });
   } catch (err) {
     alert("Error checking in item. See console.");
     console.error(err);
   }
-  pendingCheckin = null;
 });
-function triggerCheckin(id, name) {
-  pendingCheckin = { id, name };
-  confirmText.textContent = `Check in "${name}"? This will remove it from the log.`;
-  confirmOverlay.classList.remove("hidden");
+
+async function resolveNeed(item) {
+  const done = item.needs === "repair" ? "Repaired" : "Replaced";
+  if (!confirm(`Mark "${item.name}" as ${done.toLowerCase()}?`)) return;
+  try {
+    await saveGear(item.name, null, r => {
+      r.needs = null;
+      r.history.push({ dateIn: new Date().toISOString(), note: done, resolved: true });
+    });
+  } catch (err) {
+    alert("Error updating item. See console.");
+    console.error(err);
+  }
+}
+
+// ── HISTORY ───────────────────────────────────────────────────────────────
+const historyOverlay = document.getElementById("historyOverlay");
+document.getElementById("closeHistory").addEventListener("click", () => historyOverlay.classList.add("hidden"));
+
+function showHistory(item) {
+  document.getElementById("historyTitle").textContent = item.name;
+  const now = item.current
+    ? `<article><strong>Out now:</strong> ${escHtml(item.current.person)}, since ${formatDate(item.current.dateOut)}</article>` : "";
+  const past = recent(item.history).reverse().map(e => e.resolved
+    ? `<article><strong>${escHtml(e.note)}</strong> on ${formatDate(e.dateIn)}</article>`
+    : `<article><strong>${escHtml(e.person)}</strong>
+${formatDate(e.dateOut)} to ${formatDate(e.dateIn)}${e.flag ? `\nFlagged: needs ${escHtml(e.flag)}` : ""}
+${e.note ? escHtml(e.note) : "No notes"}</article>`).join("");
+  document.getElementById("historyList").innerHTML = now + (past || "<article>No past check-ins yet.</article>");
+  historyOverlay.classList.remove("hidden");
 }
 
 // ── RENDER ────────────────────────────────────────────────────────────────
-// Sort order: overdue(red) > late(yellow) > normal, oldest→newest within each group.
-function sortItems(items) {
-  function tier(it) {
-    const d = daysBetween(it.dateOut);
-    if (d >= missingDays) return 0; // red, highest priority
-    if (d >= lateDays) return 1;    // yellow
-    return 2;                        // normal
-  }
-  return [...items].sort((a, b) => {
-    const ta = tier(a), tb = tier(b);
-    if (ta !== tb) return ta - tb;
-    return new Date(a.dateOut) - new Date(b.dateOut); // oldest first within tier
-  });
+const daysOut = it => it.current ? daysBetween(it.current.dateOut) : -1;
+const tier = it => daysOut(it) >= missingDays ? 0 : daysOut(it) >= lateDays ? 1 : 2;
+const byUrgency = (a, b) => tier(a) - tier(b) ||
+  new Date(a.current?.dateOut || 0) - new Date(b.current?.dateOut || 0) || a.name.localeCompare(b.name);
+
+function addRow(item) {
+  const c = item.current;
+  const days = daysOut(item);
+  const tr = document.createElement("tr");
+  tr.dataset.id = item.id;
+  tr.tabIndex = 0;
+  if (tier(item) < 2) tr.classList.add(tier(item) === 0 ? "warn-red" : "warn-yellow");
+  const age = tier(item) < 2 ? ` (${days}d${tier(item) === 0 ? ", overdue!" : ""})` : "";
+  const label = c ? "Check In" : item.needs === "repair" ? "Mark Repaired" : item.needs ? "Mark Replaced" : "";
+  tr.innerHTML = `
+    <td class="equip-name">${escHtml(item.name)}</td>
+    <td><span class="equip-type">${escHtml(item.type)}</span></td>
+    <td>${c ? escHtml(c.person) : "Not checked out"}</td>
+    <td class="date-cell">${c ? formatDate(c.dateOut) + age : ""}</td>
+    <td>${isAdmin && label ? `<button class="btn-checkin">${label}</button>` : ""}</td>`;
+  tr.querySelector("button")?.addEventListener("click", () => c ? triggerCheckin(item) : resolveNeed(item));
+  tr.addEventListener("click", e => { if (!e.target.closest("button")) showHistory(item); });
+  tr.addEventListener("keydown", e => { if (e.key === "Enter" && e.target === tr) showHistory(item); });
+  equipBody.appendChild(tr);
 }
 
 function renderTable() {
   equipBody.innerHTML = "";
-  let items = sortItems(allItems);
+  const count = allItems.filter(it => it.current).length;
+  itemCount.textContent = `${count} item${count !== 1 ? "s" : ""}`;
 
-  if (searchFilter) {
-    items = items.filter(it =>
-      it.name.toLowerCase().includes(searchFilter) ||
-      it.person.toLowerCase().includes(searchFilter) ||
-      it.type.toLowerCase().includes(searchFilter)
-    );
-  }
+  const items = allItems.filter(it => !searchFilter ||
+    [it.name, it.type, it.current?.person, ...recent(it.history).map(e => e.person)]
+      .some(v => v?.toLowerCase().includes(searchFilter))).sort(byUrgency);
 
-  itemCount.textContent = `${allItems.length} item${allItems.length !== 1 ? "s" : ""}`;
+  const groups = [
+    ["Needs repair", items.filter(it => it.needs === "repair")],
+    ["Needs replacement", items.filter(it => it.needs === "replacement")],
+    ["Checked out", items.filter(it => !it.needs && it.current)],
+    ["Past equipment", searchFilter ? items.filter(it => !it.needs && !it.current && recent(it.history).length) : []]
+  ].filter(([, list]) => list.length);
 
-  if (items.length === 0) {
+  if (!groups.length) {
     equipBody.innerHTML = `<tr><td colspan="5" class="empty-state">${
-      allItems.length === 0 ? "No equipment is currently checked out." : "No items match your search."
-    }</td></tr>`;
+      searchFilter ? "No items match your search." : "No equipment is currently checked out."}</td></tr>`;
     return;
   }
-
-  items.forEach(item => {
-    const days = daysBetween(item.dateOut);
-    const ageClass = days >= missingDays ? "warn-red" : days >= lateDays ? "warn-yellow" : "";
-    const tr = document.createElement("tr");
-    if (ageClass) tr.classList.add(ageClass);
-
-    const ageSuffix = days >= missingDays
-      ? ` <span style="font-size:0.78rem">(${days}d — overdue!)</span>`
-      : days >= lateDays
-        ? ` <span style="font-size:0.78rem">(${days}d)</span>`
-        : "";
-
-    tr.innerHTML = `
-      <td class="equip-name">${escHtml(item.name)}</td>
-      <td><span class="equip-type">${escHtml(item.type)}</span></td>
-      <td>${escHtml(item.person)}</td>
-      <td class="date-cell">${formatDate(item.dateOut)}${ageSuffix}</td>
-      <td>${isAdmin ? `<button class="btn-checkin" data-id="${item.id}" data-name="${escHtml(item.name)}">Check In</button>` : ""}</td>
-    `;
-    equipBody.appendChild(tr);
+  groups.forEach(([title, list]) => {
+    if (groups.length > 1 || title !== "Checked out")
+      equipBody.insertAdjacentHTML("beforeend", `<tr class="group-row"><td colspan="5">${title}</td></tr>`);
+    list.forEach(addRow);
   });
-
-  if (isAdmin) {
-    equipBody.querySelectorAll(".btn-checkin").forEach(btn => {
-      btn.addEventListener("click", () => triggerCheckin(btn.dataset.id, btn.dataset.name));
-    });
-  }
 }
 
 // ── LIVE LISTENER ─────────────────────────────────────────────────────────
-const q = query(collection(db, "troops", TROOP_ID, "equipment"), orderBy("dateOut", "asc"));
-onSnapshot(q, (snapshot) => {
-  allItems = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+// No orderBy: new-format docs have no top-level dateOut and would be hidden.
+onSnapshot(collection(db, "troops", TROOP_ID, "equipment"), (snapshot) => {
+  allItems = snapshot.docs.map(d => normalize(d.id, d.data()));
   renderTable();
 }, (err) => {
   console.error("Firestore error:", err);
