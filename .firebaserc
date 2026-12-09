@@ -1,6 +1,7 @@
 {
   "projects": {
-    "troopequipment": "troop-equipment"
+    "troopequipment": "troop-equipment",
+    "default": "troop-equipment"
   },
   "targets": {},
   "etags": {}
